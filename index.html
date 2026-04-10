@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="bs">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Kino Hub PRO Studio - Master Edition</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap');
+        
+        body { 
+            background: #020202; 
+            color: #efefef; 
+            font-family: 'Plus Jakarta Sans', sans-serif; 
+            overflow: hidden;
+        }
+
+        .studio-card {
+            background: rgba(255, 255, 255, 0.01);
+            backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            border-radius: 24px;
+        }
+
+        #monitor-container {
+            position: relative;
+            background: #000;
+            border-radius: 16px;
+            overflow: hidden;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+        }
+
+        video {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+        }
+
+        .playlist-row {
+            transition: all 0.2s;
+            border-radius: 12px;
+            margin-bottom: 6px;
+        }
+        
+        .playlist-row.active {
+            background: rgba(59, 130, 246, 0.1);
+            border: 1px solid rgba(59, 130, 246, 0.3);
+        }
+
+        .ctrl-btn {
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            transition: all 0.2s;
+            cursor: pointer;
+        }
+        .ctrl-btn.active {
+            background: #2563eb;
+            border-color: #60a5fa;
+            color: white;
+        }
+
+        #render-canvas {
+            display: none;
+        }
+
+        ::-webkit-scrollbar { width: 3px; }
+        ::-webkit-scrollbar-thumb { background: #222; border-radius: 10px; }
+    </style>
+</head>
+<body class="h-screen flex flex-col p-4 gap-4 overflow-hidden">
+
+    <canvas id="render-canvas" width="1280" height="720"></canvas>
+
+    <header class="flex justify-between items-center px-1">
+        <div class="flex items-center gap-3">
+            <div class="w-8 h-8 bg-blue-600 rounded-lg flex items-center justify-center">
+                <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" /></svg>
+            </div>
+            <div>
+                <h1 class="text-md font-black italic tracking-tighter leading-none text-white">KINO HUB <span class="text-blue-500">PRO 1</span></h1>
+                <p id="live-tag" class="text-[7px] font-bold text-gray-500 uppercase tracking-widest mt-1">Status: Spremno</p>
+            </div>
+        </div>
+        <div class="text-right">
+            <p id="viewers" class="text-[10px] font-black leading-none text-white">0 GLEDALACA</p>
+            <p id="audio-indicator" class="text-[7px] text-green-500 font-bold uppercase tracking-widest mt-1">Audio: Master</p>
+        </div>
+    </header>
+
+    <main class="flex-1 flex flex-col lg:flex-row gap-4 overflow-hidden">
+        <div class="flex-[2.5] flex flex-col gap-4 overflow-hidden">
+            <div id="monitor-container" class="group flex-1">
+                <video id="player" autoplay playsinline muted></video>
+                <div class="absolute top-2 left-2 bg-black/60 px-2 py-1 rounded text-[8px] font-bold">MONITOR (MUTED)</div>
+            </div>
+
+            <div class="studio-card p-3 flex gap-2">
+                <input id="ticker-input" type="text" placeholder="Obavijest (duža traka, oznaka INFO)..." class="flex-1 bg-white/5 border border-white/10 rounded-lg px-4 text-[10px] font-bold text-white outline-none focus:border-blue-500">
+                <button onclick="updateTicker()" class="bg-blue-600 hover:bg-blue-500 px-6 py-2 rounded-lg text-[9px] font-black uppercase tracking-widest">Pošalji</button>
+            </div>
+
+            <div class="grid grid-cols-4 gap-2">
+                <button id="btn-cam" onclick="setMode('cam')" class="ctrl-btn active py-3 rounded-xl text-[9px] font-black uppercase">Kamera</button>
+                <button id="btn-screen" onclick="setMode('screen')" class="ctrl-btn py-3 rounded-xl text-[9px] font-black uppercase">Ekran</button>
+                <button id="btn-file" onclick="setMode('file')" class="ctrl-btn py-3 rounded-xl text-[9px] font-black uppercase">Film</button>
+                <button onclick="document.getElementById('sub-file').click()" class="ctrl-btn py-3 rounded-xl text-[9px] font-black uppercase text-blue-400">Titlovi</button>
+            </div>
+        </div>
+
+        <div class="flex-1 studio-card p-5 flex flex-col gap-5 overflow-hidden">
+            <label class="block w-full bg-blue-600 hover:bg-blue-500 py-4 rounded-xl text-center cursor-pointer">
+                <span class="text-[10px] font-black uppercase tracking-widest text-white">+ Dodaj Filmove</span>
+                <input type="file" id="video-files" multiple accept="video/*" class="hidden" onchange="loadFiles(this.files)">
+            </label>
+            <input type="file" id="sub-file" accept=".srt,.vtt" class="hidden" onchange="loadSubs(this.files[0])">
+
+            <div class="flex-1 flex flex-col min-h-0">
+                <h3 class="text-[9px] font-black text-gray-500 uppercase tracking-widest mb-3">Playlist</h3>
+                <div id="playlist-list" class="flex-1 overflow-y-auto space-y-1"></div>
+            </div>
+        </div>
+    </main>
+
+    <div id="overlay" class="fixed inset-0 z-[100] bg-[#020202] flex items-center justify-center p-6 text-center">
+        <div class="max-w-xs w-full space-y-8">
+            <h2 class="text-4xl font-black italic text-white tracking-tighter">KINO HUB</h2>
+            <input id="room-input" type="text" placeholder="KOD SOBE" class="w-full bg-white/5 border border-white/10 p-4 rounded-2xl text-center text-lg font-bold text-white uppercase outline-none">
+            <button onclick="startStudio()" class="w-full bg-blue-600 p-4 rounded-2xl font-black text-xs uppercase tracking-widest text-white">Započni</button>
+        </div>
+    </div>
+
+    <script>
+        let peer, currentStream, mode = 'cam', files = [], activeIdx = -1;
+        const vid = document.getElementById('player');
+        const canvas = document.getElementById('render-canvas');
+        const ctx = canvas.getContext('2d', { alpha: false });
+        const viewers = new Map();
+
+        let tickerText = "";
+        let tickerX = 0;
+        let tickerCount = 0;
+
+        async function startStudio() {
+            const id = document.getElementById('room-input').value.trim().toLowerCase();
+            if(!id) return;
+            document.getElementById('overlay').style.display = 'none';
+            document.getElementById('live-tag').innerText = "PRO 1 UŽIVO";
+            document.getElementById('live-tag').style.color = "#ef4444";
+            
+            await setMode('cam');
+            startBroadcastProcessing();
+            
+            peer = new Peer(`${id}-h`);
+            peer.on('open', () => console.log('Studio spreman'));
+            peer.on('call', call => {
+                // Automatski odgovori sa procesuiranim streamom
+                const stream = canvas.captureStream(30);
+                const audioTracks = getActiveAudioTracks();
+                if(audioTracks.length > 0) stream.addTrack(audioTracks[0]);
+                call.answer(stream);
+                viewers.set(call.peer, call);
+                updateViewerCount();
+            });
+        }
+
+        function getActiveAudioTracks() {
+            if (mode === 'file') {
+                return (vid.captureStream ? vid.captureStream() : vid.mozCaptureStream()).getAudioTracks();
+            }
+            return currentStream ? currentStream.getAudioTracks() : [];
+        }
+
+        function updateViewerCount() {
+            document.getElementById('viewers').innerText = `${viewers.size} GLEDALACA`;
+        }
+
+        function updateTicker() {
+            const val = document.getElementById('ticker-input').value.trim();
+            tickerText = val ? val.toUpperCase() : "";
+            tickerX = 1280; 
+            tickerCount = 0;
+        }
+
+        function startBroadcastProcessing() {
+            function render() {
+                // Crtanje videa na canvas
+                ctx.fillStyle = "black";
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+                
+                if (vid.readyState >= 2) {
+                    ctx.drawImage(vid, 0, 0, canvas.width, canvas.height);
+                }
+
+                const logoBaseX = 1050;
+                const topY = 80;
+
+                // Ticker / Info bar
+                if (tickerText && tickerCount < 3) {
+                    const tickerWidth = 500;
+                    const tickerHeight = 35;
+                    const infoBoxWidth = 70;
+                    
+                    ctx.fillStyle = "rgba(191, 15, 15, 0.9)";
+                    ctx.fillRect(logoBaseX - tickerWidth, topY + 5, tickerWidth, tickerHeight);
+                    ctx.fillStyle = "white";
+                    ctx.fillRect(logoBaseX - tickerWidth, topY + 5, infoBoxWidth, tickerHeight);
+                    ctx.fillStyle = "#bf0f0f";
+                    ctx.font = "bold 14px sans-serif";
+                    ctx.textAlign = "center";
+                    ctx.fillText("INFO", logoBaseX - tickerWidth + (infoBoxWidth/2), topY + 28);
+
+                    ctx.save();
+                    ctx.beginPath();
+                    ctx.rect(logoBaseX - tickerWidth + infoBoxWidth, topY + 5, tickerWidth - infoBoxWidth, tickerHeight);
+                    ctx.clip();
+                    ctx.fillStyle = "white";
+                    ctx.font = "bold 18px sans-serif";
+                    ctx.textAlign = "left";
+                    ctx.fillText(tickerText, tickerX, topY + 29);
+                    tickerX -= 2;
+                    if (tickerX < (logoBaseX - tickerWidth + infoBoxWidth - ctx.measureText(tickerText).width)) {
+                        tickerX = logoBaseX;
+                        tickerCount++;
+                    }
+                    ctx.restore();
+                }
+
+                // Logo
+                ctx.textAlign = "left";
+                ctx.font = "italic 800 24px sans-serif";
+                ctx.fillStyle = "white";
+                ctx.fillText("KINO HUB", logoBaseX, topY);
+                ctx.fillStyle = "#3b82f6";
+                ctx.font = "bold 11px sans-serif";
+                ctx.fillText("PRO 1 UŽIVO", logoBaseX, topY + 16);
+
+                requestAnimationFrame(render);
+            }
+            render();
+        }
+
+        async function setMode(newMode) {
+            try {
+                if (currentStream) {
+                    currentStream.getTracks().forEach(t => t.stop());
+                }
+
+                if (newMode === 'cam') {
+                    currentStream = await navigator.mediaDevices.getUserMedia({ 
+                        video: { width: 1280, height: 720 }, 
+                        audio: true 
+                    });
+                } else if (newMode === 'screen') {
+                    currentStream = await navigator.mediaDevices.getDisplayMedia({ 
+                        video: true, 
+                        audio: true // Bitno za YouTube zvuk
+                    });
+                    // Ako korisnik klikne "Stop sharing" u browseru
+                    currentStream.getVideoTracks()[0].onended = () => setMode('cam');
+                }
+
+                if (newMode !== 'file') {
+                    vid.src = "";
+                    vid.srcObject = currentStream;
+                    vid.play().catch(e => console.log("Play blocked"));
+                }
+
+                mode = newMode;
+                document.querySelectorAll('.ctrl-btn').forEach(b => b.classList.remove('active'));
+                document.getElementById(`btn-${newMode}`).classList.add('active');
+                
+            } catch (e) {
+                console.error("Greška pri promeni moda:", e);
+                if (newMode === 'screen') setMode('cam');
+            }
+        }
+
+        function loadFiles(fList) {
+            const list = document.getElementById('playlist-list');
+            Array.from(fList).forEach(file => {
+                const url = URL.createObjectURL(file);
+                files.push({ name: file.name, url: url });
+                const idx = files.length - 1;
+                const row = document.createElement('div');
+                row.className = `playlist-row p-3 bg-white/5 cursor-pointer text-[10px] font-bold truncate p-idx-${idx}`;
+                row.innerHTML = file.name;
+                row.onclick = () => playFile(idx);
+                list.appendChild(row);
+            });
+            if (activeIdx === -1 && files.length > 0) playFile(0);
+        }
+
+        function playFile(idx) {
+            if (currentStream) currentStream.getTracks().forEach(t => t.stop());
+            document.querySelectorAll('.playlist-row').forEach(r => r.classList.remove('active'));
+            document.querySelector(`.p-idx-${idx}`)?.classList.add('active');
+            
+            activeIdx = idx;
+            mode = 'file';
+            vid.srcObject = null;
+            vid.src = files[idx].url;
+            vid.play();
+            
+            document.querySelectorAll('.ctrl-btn').forEach(b => b.classList.remove('active'));
+            document.getElementById(`btn-file`).classList.add('active');
+        }
+
+        function loadSubs(file) {
+            if (!file) return;
+            const r = new FileReader();
+            r.onload = (e) => {
+                const blob = new Blob([e.target.result], { type: 'text/vtt' });
+                const url = URL.createObjectURL(blob);
+                const track = document.createElement('track');
+                track.kind = 'subtitles';
+                track.label = 'Prevodi';
+                track.srclang = 'bs';
+                track.src = url;
+                track.default = true;
+                
+                // Brisanje starih trackova
+                while (vid.firstChild) vid.removeChild(vid.firstChild);
+                vid.appendChild(track);
+            };
+            r.readAsText(file);
+        }
+    </script>
+</body>
+</html>
